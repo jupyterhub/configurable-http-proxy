@@ -30,12 +30,12 @@ cli
   .option("--ssl-request-cert", "Request SSL certs to authenticate clients")
   .option(
     "--ssl-reject-unauthorized",
-    "Reject unauthorized SSL connections (only meaningful if --ssl-request-cert is given)"
+    "DEPRECATED in CHP 5.5. Has no effect."
   )
-  .option("--ssl-protocol <ssl-protocol>", "Set specific SSL protocol, e.g. TLSv1_2, SSLv3")
-  .option("--ssl-ciphers <ciphers>", "`:`-separated ssl cipher list. Default excludes RC4")
-  .option("--ssl-allow-rc4", "Allow RC4 cipher for SSL (disabled by default)")
-  .option("--ssl-dhparam <dhparam-file>", "SSL Diffie-Helman Parameters pem file, if any")
+  .option("--ssl-protocol <ssl-protocol>", "DEPRECATED in CHP 5.5. Use e.g. `NODE_OPTIONS=--tls-min-v1.3`")
+  .option("--ssl-ciphers <ciphers>", "DEPRECATED in CHP 5.5. Use `NODE_OPTIONS=--tls-cipher-list=...`")
+  .option("--ssl-allow-rc4", "DEPRECATED in CHP 5.5. Use `NODE_OPTIONS=--tls-cipher-list=...`")
+  .option("--ssl-dhparam <dhparam-file>", "DEPRECATED in CHP 5.5")
   .option("--api-ip <ip>", "Inward-facing IP for API requests", "localhost")
   .option(
     "--api-port <n>",
@@ -49,7 +49,7 @@ cli
   .option("--api-ssl-request-cert", "Request SSL certs to authenticate clients for API requests")
   .option(
     "--api-ssl-reject-unauthorized",
-    "Reject unauthorized SSL connections (only meaningful if --api-ssl-request-cert is given)"
+    "DEPRECATED in CHP 5.5. Has no effect."
   )
   .option("--client-ssl-key <keyfile>", "SSL key to use, if any, for proxy to client requests")
   .option(
@@ -63,7 +63,7 @@ cli
   .option("--client-ssl-request-cert", "Request SSL certs to authenticate clients for API requests")
   .option(
     "--client-ssl-reject-unauthorized",
-    "Reject unauthorized SSL connections (only meaningful if --client-ssl-request-cert is given)"
+    "DEPRECATED in CHP 5.5. Has no effect."
   )
   .option("--default-target <host>", "Default proxy target (proto://host[:port])")
   .option(
@@ -155,13 +155,10 @@ var options = { log: log };
 
 var sslCiphers;
 if (args.sslCiphers) {
+  log.warning(`DEPRECATED in CHP 5.5: --ssl-ciphers. Use NODE_OPTIONS=--tls-cipher-list=${args.sslCiphers}`)
   sslCiphers = args.sslCiphers;
-} else {
-  var rc4 = "!RC4"; // disable RC4 by default
-  if (args.sslAllowRc4) {
-    // autoCamelCase is duMb
-    rc4 = "RC4";
-  }
+} else if (args.sslAllowRc4) {
+  log.warning("DEPRECATED in CHP 5.5: --ssl-allow-rc4. Using insecure outdated cipher suite. Use NODE_OPTIONS=--tls-cipher-list=... to configure cipher suite")
   // ref: https://iojs.org/api/tls.html#tls_modifying_the_default_tls_cipher_suite
   sslCiphers = [
     "ECDHE-RSA-AES128-GCM-SHA256",
@@ -176,7 +173,7 @@ if (args.sslCiphers) {
     "ECDHE-RSA-AES256-SHA256",
     "DHE-RSA-AES256-SHA256",
     "HIGH",
-    rc4,
+    "RC4",
     "!aNULL",
     "!eNULL",
     "!EXPORT",
@@ -205,6 +202,11 @@ function _loadSslCa(caFile) {
   return ca;
 }
 
+if (args.sslProtocol) {
+  // warn once, not each time
+  log.warning("DEPRECATED in CHP 5.5: --ssl-protocol. This option does not support TLS versions greater than 1.2. Use NODE_OPTIONS=--tls-min-v1.3 or similar.")
+}
+
 // ssl options
 if (args.sslKey || args.sslCert) {
   options.ssl = {};
@@ -221,15 +223,19 @@ if (args.sslKey || args.sslCert) {
     options.ssl.ca = fs.readFileSync(args.sslCa);
   }
   if (args.sslDhparam) {
+    log.warning("DEPRECATED in CHP 5.5: --ssl-dhparam. This is outdated and should not be needed.")
     options.ssl.dhparam = fs.readFileSync(args.sslDhparam);
   }
   if (args.sslProtocol) {
     options.ssl.secureProtocol = args.sslProtocol + "_method";
   }
-  options.ssl.ciphers = sslCiphers;
-  options.ssl.honorCipherOrder = true;
+  if (sslCiphers) {
+    options.ssl.ciphers = sslCiphers;
+  }
   options.ssl.requestCert = args.sslRequestCert;
-  options.ssl.rejectUnauthorized = args.sslRejectUnauthorized;
+  if (args.sslRejectUnauthorized) {
+    log.warning("DEPRECATED in CHP 5.5: --ssl-reject-unauthorized. This flag has no effect.")
+  }
 }
 
 // ssl options for the API interface
@@ -253,10 +259,13 @@ if (args.apiSslKey || args.apiSslCert) {
   if (args.sslProtocol) {
     options.apiSsl.secureProtocol = args.sslProtocol + "_method";
   }
-  options.apiSsl.ciphers = sslCiphers;
-  options.apiSsl.honorCipherOrder = true;
+  if (sslCiphers) {
+    options.apiSsl.ciphers = sslCiphers;
+  }
   options.apiSsl.requestCert = args.apiSslRequestCert;
-  options.apiSsl.rejectUnauthorized = args.apiSslRejectUnauthorized;
+  if (args.apiSslRejectUnauthorized) {
+    log.warning("DEPRECATED in CHP 5.5: --api-ssl-reject-unauthorized. This flag has no effect.")
+  }
 }
 
 if (args.clientSslKey || args.clientSslCert || args.clientSslCa) {
@@ -276,10 +285,13 @@ if (args.clientSslKey || args.clientSslCert || args.clientSslCa) {
   if (args.sslProtocol) {
     options.clientSsl.secureProtocol = args.sslProtocol + "_method";
   }
-  options.clientSsl.ciphers = sslCiphers;
-  options.clientSsl.honorCipherOrder = true;
+  if (sslCiphers) {
+    options.clientSsl.ciphers = sslCiphers;
+  }
   options.clientSsl.requestCert = args.clientSslRequestCert;
-  options.clientSsl.rejectUnauthorized = args.clientSslRejectUnauthorized;
+  if (args.clientSslRejectUnauthorized) {
+    log.warning("DEPRECATED in CHP 5.5: --client-ssl-reject-unauthorized. This flag has no effect.")
+  }
 }
 
 // because camelCase is the js way!
