@@ -22,6 +22,7 @@ functionality to [JupyterHub] deployments.
   - [Starting the proxy](#starting-the-proxy)
   - [Setting a default target](#setting-a-default-target)
   - [Command-line options](#command-line-options)
+  - [Setting TLS options](#setting-tls-options)
 - [Using the REST API](#using-the-rest-api)
   - [REST API Basics](#rest-api-basics)
   - [Authenticating via passing a token](#authenticating-via-passing-a-token)
@@ -116,11 +117,11 @@ Options:
   --ssl-cert <certfile>              SSL certificate to use, if any
   --ssl-ca <ca-file>                 SSL certificate authority, if any
   --ssl-request-cert                 Request SSL certs to authenticate clients
-  --ssl-reject-unauthorized          Reject unauthorized SSL connections (only meaningful if --ssl-request-cert is given)
-  --ssl-protocol <ssl-protocol>      Set specific SSL protocol, e.g. TLSv1_2, SSLv3
-  --ssl-ciphers <ciphers>            `:`-separated ssl cipher list. Default excludes RC4
-  --ssl-allow-rc4                    Allow RC4 cipher for SSL (disabled by default)
-  --ssl-dhparam <dhparam-file>       SSL Diffie-Helman Parameters pem file, if any
+  --ssl-reject-unauthorized          DEPRECATED in CHP 5.5. Has no effect.
+  --ssl-protocol <ssl-protocol>      DEPRECATED in CHP 5.5. Use e.g. `NODE_OPTIONS=--tls-min-v1.3`
+  --ssl-ciphers <ciphers>            DEPRECATED in CHP 5.5. Use `NODE_OPTIONS=--tls-cipher-list=...`
+  --ssl-allow-rc4                    DEPRECATED in CHP 5.5. Use `NODE_OPTIONS=--tls-cipher-list=...`
+  --ssl-dhparam <dhparam-file>       DEPRECATED in CHP 5.5
   --api-ip <ip>                      Inward-facing IP for API requests (default: "localhost")
   --api-port <n>                     Inward-facing port for API requests (defaults to --port=value+1)
   --api-socket <path>                Path to a UNIX domain socket for the API server to listen on. Alternative to specifying API IP and port.
@@ -128,12 +129,12 @@ Options:
   --api-ssl-cert <certfile>          SSL certificate to use, if any, for API requests
   --api-ssl-ca <ca-file>             SSL certificate authority, if any, for API requests
   --api-ssl-request-cert             Request SSL certs to authenticate clients for API requests
-  --api-ssl-reject-unauthorized      Reject unauthorized SSL connections (only meaningful if --api-ssl-request-cert is given)
+  --api-ssl-reject-unauthorized      DEPRECATED in CHP 5.5. Has no effect.
   --client-ssl-key <keyfile>         SSL key to use, if any, for proxy to client requests
   --client-ssl-cert <certfile>       SSL certificate to use, if any, for proxy to client requests
   --client-ssl-ca <ca-file>          SSL certificate authority, if any, for proxy to client requests
   --client-ssl-request-cert          Request SSL certs to authenticate clients for API requests
-  --client-ssl-reject-unauthorized   Reject unauthorized SSL connections (only meaningful if --client-ssl-request-cert is given)
+  --client-ssl-reject-unauthorized   DEPRECATED in CHP 5.5. Has no effect.
   --default-target <host>            Default proxy target (proto://host[:port])
   --error-target <host>              Alternate server for handling proxy errors (proto://host[:port])
   --error-path <path>                Alternate server for handling proxy errors (proto://host[:port])
@@ -159,6 +160,50 @@ Options:
   --keep-alive-timeout <timeout>     Set timeout (in milliseconds) for Keep-Alive connections
   -h, --help                         display help for command
 ```
+
+[**Return to top**][]
+
+## Setting TLS options
+
+Most TLS configuration should be done via [NODE_OPTIONS](https://nodejs.org/api/cli.html#node_optionsoptions).
+
+For example, to require TLSv1.3:
+
+```bash
+NODE_OPTIONS="--tls-min-v1.3" configurable-http-proxy ...
+```
+
+There are several TLS and openssl-related options which will affect CHP's behavior.
+Most of these options will work for all versions of configurable-http-proxy.
+
+One exception is `--tls-cipher-list`. Prior to 5.5, CHP had a hardcoded default cipher list, ignoring node's default.
+Starting with 5.5, CHP uses node's default cipher list,
+which may vary across nodejs versions and installations,
+but is generally a good default.
+Usually, the best way to upgrade your TLS defaults ought to be upgrading your node runtime.
+
+You can see the default cipher list for your installation with:
+
+```bash
+node -p crypto.constants.defaultCipherList | tr ':' '\n'
+```
+
+That means that setting the TLS cipher list via `NODE_OPTIONS=--tls-cipher-list=...` will _not_ affect CHP 5.4 and earlier,
+but is the way to override the cipher list for CHP 5.5 and later.
+
+[**Return to top**][]
+
+### Deprecations
+
+CHP has deprecated several of its own TLS options in favor of relying on equivalents in NODE_OPTIONS.
+
+| option                        | NODE_OPTIONS equivalent                                                                                                                                                                                                                                          |
+| ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--ssl-protocol`              | [--tls-min-v1.3](https://nodejs.org/api/cli.html#--tls-min-v13) (and similar)                                                                                                                                                                                    |
+| `--ssl-ciphers`               | [--tls-cipher-list](https://nodejs.org/api/cli.html#--tls-cipher-listlist)                                                                                                                                                                                       |
+| `--ssl-allow-rc4`             | [--tls-cipher-list](https://nodejs.org/api/cli.html#--tls-cipher-listlist). For backward-compatibility, if this is specified, the old hardcoded cipher list will be used with RC4 allowed. RC4 is super outdated and insecure, so this option shouldn't be used. |
+| `--ssl-dhparam`               | This doesn't appear to have a CLI equivalent, but is depreated because it is outdated.                                                                                                                                                                           |
+| `--*-ssl-reject-unauthorized` | These options never had any effect, since it was already the underlying default.                                                                                                                                                                                 |
 
 [**Return to top**][]
 
